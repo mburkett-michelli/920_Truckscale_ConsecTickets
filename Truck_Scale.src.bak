@@ -1,0 +1,1477 @@
+------------------------------------------------------------------------------
+-- Program Name: Truck_Scale for Base Line Truck Program
+--
+-- Copyright 2012 Total Scale Service as an unpublished work. 
+-- All Rights Reserved.
+--
+-- The information contained herein is confidential property of 
+-- Total Scale Service Inc.  The use, copying, transfer or disclosure of such
+-- information is prohibited except by express written agreement with
+-- Total Scale Service Inc.
+--
+-- First written on March 15, 2012 by Matthew Burkett.
+--
+-- Module Description:
+-- This file is the iRite source code for a 920i program.
+--
+-- This program will (fill in detailed description of the programs
+-- purpose here).
+------------------------------------------------------------------------------
+
+-- Please keep all lines 79 characters or less. 
+-- This line is exactly 79 characters long. ----------------------------------
+
+
+-- The name of the program is always the first line of code.
+program Truck_Scale;
+
+-- Put Include (.iri) file here.  
+#include Truck_Scale.iri
+
+  ----------------------------------------------------------------------------
+  -- Begin constants and aliases definitions here.
+  
+  g_csProgName : constant string := "Truck_Scale";  
+
+  -- End of constants and aliases.
+  ----------------------------------------------------------------------------
+  
+           
+  ----------------------------------------------------------------------------
+  -- Begin user created types (enumerations, records, arrays) definitions.
+
+    type realarray is array[10] of real;
+    type inarray is array[1000] of integer;
+    type real2array is array[1000] of real;
+    type stringarray is array[1000] of string;  
+
+  -- End of user created types (enumerations, records, arrays).
+  ----------------------------------------------------------------------------
+
+
+
+  ----------------------------------------------------------------------------
+  -- Start global variables definitions here.  Don't forget to initialize 
+  -- them in the system startup event handler.
+  
+  g_Build       : string;
+  g_sTruckID    : string;
+  g_rInbound    : real;
+  g_rOutbound   : real;
+  g_rNet        : real;
+  g_sDate       : string;
+  g_sTime       : string;
+  g_iInboundTotal   : integer;  -- Used to handle total Inbound Tickets
+  g_iScreenPosition : integer;  -- Used to keep track of the First Displayed Ticket 
+  g_iCurrentSelection   : integer;  -- Used to keep track of the user's selection.
+  g_iInbound_Axles  : inarray;    -- Stores the number of axles
+  g_rInbound_Axles  : realarray;   -- Stores Inbound Axle Weights
+  g_rOutbound_Axles : realarray;  -- Stores the weight for each outbound axle.
+  g_sTruckTicket    : stringarray;    -- Stores all the inbound Truck IDs
+  g_rWeightTicket   : real2array; -- Stores all the inbound Truck Weights
+  g_sDateTicket     : stringarray;-- Stores all the inbound Truck Dates
+  
+  g_iAxle_Count : integer; -- Used to track the number of axles used for inbound weight.
+  g_iCurrent_Axle   : integer;  -- Keeps track of the current outbound Axle.
+  g_iStatus     : integer;  -- Used to track Scale Status 0=inbound 1=outbound
+                            -- 2/3 = Inbound in progress  4/5 = outbound in progress
+  g_Level       : integer;  -- Used to track current user's menu level.
+                            -- 0 = Main Level
+                            -- 1 = Print Menu
+                            -- 2 = Delete Menu
+                            -- 3 = Setup Menu
+                            
+  g_srcResult    : SysCode;
+
+  -- End of global variables.  
+  ----------------------------------------------------------------------------
+
+
+  ----------------------------------------------------------------------------
+  -- Start functions and procedures definitions here.
+  
+
+  ---------------------------------------------------------------------------- 
+  --  Procedure Name    : DisplayVersion 
+  --  Created by        : Company Name or Programmer Name
+  --  Last modified on  : Jan 15, 2002  
+  --  Purpose           : This procedure will diplay the program name and
+  --                      version number to the diplay. 
+  --  Value Parameters  : none
+  --  Variable Params   : none
+  --  Side Effects      : The program name and version is put on the display.
+  ---------------------------------------------------------------------------- 
+
+
+  procedure DisplayVersion; 
+  
+  begin
+    
+    if g_Level > 0 then
+        
+        DisplayStatus(g_csProgName + " Ver:  " + g_Build);
+        
+    elsif g_iStatus <> 1 and g_iStatus <> 2 and g_iStatus < 13 then
+    
+        DisplayStatus(g_csProgName + " Ver:  " + g_Build);
+        
+    end if;
+  
+  end;
+
+ 
+function Check_Total : integer;
+
+-- Declaration Section
+AxleDb  : AxleDatabase;
+index   : integer :=0;
+
+begin
+    
+    AxleDb.GetFirst;
+    
+    loop
+    
+        index:=index+1;
+        if AxleDb.GetNext<>SysOk then
+            exit;
+        end if;
+        
+    end loop;    
+    
+    return(index);
+    
+end;
+
+
+procedure UpdateDisplay;
+--Declaration Section
+
+rGross : real; -- Stores the current gross weight on the scale.
+index  : integer;
+delay  : integer;
+iColumn1    : integer;
+iColumn2    : integer;
+iColumn3    : integer;
+iColumn4    : integer;
+total  : integer;
+
+begin
+    
+    DisplayVersion;
+    
+    if g_Level = 0 then    -- If current menu level is main level then update display 
+        
+        SelectScreen(1);
+        if g_iStatus = 0 or g_iStatus = 1 or g_iStatus = 14 then    -- Inbound status but no truck
+        
+            SetLabelText(lbl19s1,"Waiting for Truck");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"Inbound");
+            SetSoftkeyText(2,"Outbound");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"Date Time");
+            SetSoftkeyText(5,"Truck Register");
+          
+        elsif g_iStatus = 2 and g_iAxle_Count < 2then -- Inbound Weighing in progress Ask for Next Axle
+        
+            SetLabelText(lbl19s1,"Weight Recorded.");
+            SetLabelText(lbl20s1,"Weigh Pup?");
+            SetSoftkeyText(1,"Yes");
+            SetSoftkeyText(2,"No");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+         elsif g_iStatus = 4 or g_iStatus = 12 then -- Outbound Weighing Display weight saved.
+        
+            SetLabelText(lbl19s1,"Weight Recorded.");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 3 or g_iStatus = 5 then -- Inbound Weighing in progress Prepare to weigh axle
+        
+            SetLabelText(lbl19s1,"Move Pup Into Position");
+            SetLabelText(lbl20s1,"Press 'Weigh' when Ready");
+            SetSoftkeyText(1,"Weigh");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 6 then  -- Print Inbound Ticket
+        
+            SetLabelText(lbl19s1,"Re-Print Inbound Ticket");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"Yes");
+            SetSoftkeyText(2,"No");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+            
+        elsif g_iStatus = 7 then  -- Print Outbound Ticket
+            
+            SetLabelText(lbl19s1,"Reprint Outbound Ticket");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"Yes");
+            SetSoftkeyText(2,"No");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+            
+        elsif g_iStatus = 8 or g_iStatus = 9 then
+        
+            SetLabelText(lbl19s1,"Printing Ticket...");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+         
+        elsif g_iStatus = 10 then      -- Entry Error or Low Risk Error
+        
+            SetLabelText(lbl19s1,"");
+            SetSoftkeyText(1,"Exit");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+            
+        elsif g_iStatus = 11 then      -- High Risk Error
+        
+            SetLabelText(lbl19s1,"An Error Occurred.");
+            SetSoftkeyText(1,"Exit");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 13 then      -- Database is almost full
+        
+            SetLabelText(lbl19s1,"Warning! Database almost Full");
+            SetLabelText(lbl20s1,IntegerToString(1000-Check_Total,4)+" Tickets Remaining.");
+        
+        elsif g_iStatus = 15 then      -- Box Weighing
+            
+            SetLabelText(lbl19s1,"When all Boxes are loaded");
+            SetLabelText(lbl20s1,"Press  'Weigh'");
+            SetSoftkeyText(1,"Weigh");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 17 then      -- Box Weighing
+            
+            SetLabelText(lbl19s1,"Enter the Number of");
+            SetLabelText(lbl20s1,"Boxes on the Scale");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 16 then      -- Box Weighing
+            
+            SetLabelText(lbl19s1,"Enter the Tare Weight");
+            SetLabelText(lbl20s1,"For All the Boxes");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 20 then      -- Scale Motion Detected.
+        
+            SetLabelText(lbl19s1,"Scale in Motion");
+            SetLabelText(lbl20s1,"Please Wait...");
+                    
+        end if;
+    
+        SetLabelText(lbl11s1,g_sTruckID);
+        SetLabelText(lbl8s1,RealToString(g_rInbound,5,0));
+        SetLabelText(lbl12s1,RealToString(g_rOutbound,5,0));
+    
+        if g_rOutbound > 0 then
+        
+            if g_rInbound >= g_rOutbound then
+        
+                g_rNet:=g_rInbound - g_rOutbound;
+            
+            else
+        
+                g_rNet:=g_rOutbound - g_rInbound;
+            
+            end if;
+            
+        else
+        
+            g_rNet:=0;
+            
+        end if;
+        
+        SetLabelText(lbl17s1,RealToString(g_rNet,5,0));
+        
+    elsif g_Level = 1 then  -- Setup Menu
+        
+        SelectScreen(2);
+        if g_iStatus = 0 then
+        
+            SetLabelText(lbl19s1,"");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"Select Tickets");
+            SetSoftkeyText(2,"Print All");
+            SetSoftkeyText(3,"Delete All");
+            SetSoftkeyText(4,"Time Date");
+            SetSoftkeyText(5,"Main Menu");
+            
+        elsif g_iStatus = 1 then
+        
+            SetLabelText(lbl19s1,"Print All Tickets");
+            SetLabelText(lbl20s1,"Are you sure?");
+            SetSoftkeyText(1,"Yes");
+            SetSoftkeyText(2,"No");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+        
+        elsif g_iStatus = 2 then
+        
+            SetLabelText(lbl19s1,"Delete All Tickets");
+            SetLabelText(lbl20s1,"Are you sure?");
+            SetSoftkeyText(1,"Yes");
+            SetSoftkeyText(2,"No");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");                    
+        
+        elsif g_iStatus = 10 then
+        
+            SetLabelText(lbl19s1,"Printing All Tickets");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+            
+        elsif g_iStatus = 11 then
+        
+            SetLabelText(lbl19s1,"Deleting All Tickets");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+               
+        end if;
+   
+    elsif g_Level = 2 then 
+        
+        SelectScreen(2);
+        
+        if g_iInboundTotal > 1 then  -- If Database has records do the following
+            if g_iScreenPosition+8 < g_iInboundTotal then
+            
+                total:=g_iScreenPosition+8;  
+                
+            else
+            
+                total:= g_iInboundTotal;      
+                
+            end if;
+            
+            for index:=g_iScreenPosition to g_iScreenPosition+6
+            loop
+                
+                -- I Used variables because it made troubleshooting easier
+                
+                iColumn1:=index-g_iScreenPosition+15; -- Truck ID
+                iColumn2:=index-g_iScreenPosition+22; -- Weight
+                iColumn3:=index-g_iScreenPosition+40; -- # of inbound axles
+                iColumn4:=index-g_iScreenPosition+29; -- Time Date of Inbound Weight
+               
+                if index > total then  
+                
+                    SetLabelText(iColumn1,"");
+                    SetLabelText(iColumn2,"");
+                    --SetLabelText(iColumn3,"");
+                    SetLabelText(iColumn4,"");
+                
+                elsif index <= total then 
+                    
+                        SetLabelText(iColumn1,g_sTruckTicket[index]);
+                        SetLabelText(iColumn2,RealToString(g_rWeightTicket[index],5,0));
+--                        if g_iInbound_Axles[index] = 2 then
+--                            SetLabelText(iColumn3,"Yes");
+--                        else
+--                            SetLabelText(iColumn3,"No");
+--                        end if;
+                        SetLabelText(iColumn4,g_sDateTicket[index]);
+                        
+                end if;
+                
+                if index = g_iCurrentSelection then
+                    
+                    SetLabelText(iColumn1,"-> "+g_sTruckTicket[index]);
+                    
+                end if;
+                
+            end loop;
+            
+            SetSoftkeyText(1,"Print");
+            SetSoftkeyText(2,"Delete");
+            SetSoftkeyText(3,"Page Up");
+            SetSoftkeyText(4,"Page Down");
+            SetSoftkeyText(5,"Main Menu");
+            
+        else
+            
+            -- Database is empty
+            
+            for index:=1 to 7
+            loop
+            
+                iColumn1:=index+14; -- Truck ID
+                iColumn2:=index+21; -- Weight
+                --iColumn3:=index+39; -- # of Inbound Axles
+                iColumn4:=index+28; -- Time Date of Inbound Weight
+                
+                SetLabelText(iColumn1,"");
+                SetLabelText(iColumn2,"");
+                --SetLabelText(iColumn3,"");
+                SetLabelText(iColumn4,"");
+            
+            end loop;
+                
+            SetLabelText(18,"DATABASE");
+            SetLabelText(25,"is");
+            --SetLabelText(43,"is");
+            SetLabelText(32,"EMPTY");
+            
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"Main Menu");
+        
+        end if;
+    
+    end if;
+    
+    return;
+
+end;
+ 
+  
+procedure InitializeDatabase;
+--Declaration Section
+
+AxleDb : AxleDatabase;
+
+begin 
+
+    if AxleDb.GetFirst<>SysOk then --Cant Find the Setup Record so Make some Default Values
+       
+       AxleDb.TruckID:="";
+       AxleDb.Inbound:=0;
+       AxleDb.Axles:=0;
+       AxleDb.DateIn:=SystemTime;
+       AxleDb.Add;
+    
+    end if;
+    
+    return;
+
+end;
+
+procedure InitializeVariables;
+--Declaration Section
+index: integer;
+
+begin
+
+    g_sTruckID:="";
+    g_rInbound:=0;
+    g_rOutbound:=0;
+    g_rNet:=0;
+    g_iStatus:=0;
+    g_iAxle_Count:=0;
+    g_iCurrent_Axle:=0;
+    g_Level:=0;
+    g_sDate:="";
+    g_sTime:="";
+    
+    for index := 1 to 10
+    loop
+    
+        g_rOutbound_Axles[index]:=0;
+        
+    end loop;  
+    
+    return;
+    
+end;
+
+procedure Remove_Inbound;
+--Declaration Section
+AxleDb  :   AxleDatabase;
+rGross  :   real;
+
+begin
+    
+    AxleDb.TruckID:=g_sTruckID;
+    if AxleDb.FindFirst(1) = SysOk then   -- Last Axle Locate record to delete
+                    
+        if AxleDb.Delete<>SysOk then       -- If delete was successful
+        
+            SetLabelText(lbl20s1,"Unable to Delete Record.");
+            g_iStatus:=10;
+            
+        end if;
+
+    else         
+       
+        SetLabelText(lbl20s1,"Unable to Find Truck.");
+        g_iStatus:=11;
+        g_sTruckID:="";
+        
+    end if;
+    
+    return;
+
+end;
+
+
+procedure Load_Inbound;
+--Declaration Section
+AxleDb  : AxleDatabase;
+index   : integer;
+
+begin
+           
+    AxleDb.Sort(1);
+    for index:=1 to 1000
+    loop
+    
+        g_sTruckTicket[index]:="";
+        g_rWeightTicket[index]:=0;
+        g_iInbound_Axles[index]:=0;
+        g_sDateTicket[index]:="";
+        
+    end loop;
+    
+    if AxleDb.GetFirst<>SysOk then
+    
+        SetLabelText(lbl20s1,"Unable to Load Database.");
+        g_Level:=0;
+        g_iStatus:=11;    
+        
+    else
+        
+        g_iInboundTotal:=1;
+    
+        loop
+        
+            g_sTruckTicket[g_iInboundTotal]:=AxleDb.TruckID;   
+            g_rWeightTicket[g_iInboundTotal]:=AxleDb.Inbound;
+            g_iInbound_Axles[g_iInboundTotal]:=AxleDb.Axles;  
+            g_sDateTicket[g_iInboundTotal]:=Time$(AxleDb.DateIn);
+            g_sDateTicket[g_iInboundTotal]:=g_sDateTicket[g_iInboundTotal]+" "+Date$(AxleDb.DateIn);
+        
+            if AxleDb.GetNext<>SysOk then
+               
+                exit;
+                
+            end if;
+            
+            g_iInboundTotal:=g_iInboundTotal+1;
+
+        end loop;
+        
+        if g_iInboundTotal > 1 then    -- If the database has records then set variables
+            g_iScreenPosition:=2;
+            g_iCurrentSelection:=2;
+        end if;
+             
+    end if;    
+    return;
+    
+end;
+
+procedure Delete_Ticket(Truck : string);
+  
+--Declaration Section
+AxleDb : AxleDatabase;
+index  : integer;
+found  : integer :=0;
+rGross : real;
+sInboundTime    : string;
+sInboundDate    : string;
+sOutput : string;
+
+begin
+    
+    AxleDb.TruckID:=Truck;
+    if AxleDb.FindFirst(1) = SysOk then
+        
+        g_Level:=2;
+        g_iStatus:=0;
+        AxleDb.Delete;
+    
+    else
+
+        SetLabelText(lbl20s1,"Could Not Find Truck.");
+        g_iStatus:=11;    
+        
+    end if;
+   
+    return;
+    
+end;
+
+
+procedure Print_Inbound_Ticket;
+
+--Declaration Section
+sOutput : string;
+counter : integer;
+begin
+    
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    
+    WriteLn(3,"     Valley Waste Disposal");
+    WriteLn(3,"        (208)746-8243");
+    
+    for counter:=1 to 4
+    loop
+        WriteLn(3,"");
+    end loop;
+    WriteLn(3,"     ID #: "+g_sTruckID);
+    WriteLn(3,"");
+    WriteLn(3,"     Weigh-In:");
+    WriteLn(3,"     "+g_sTime+"  "+g_sDate);
+    WriteLn(3,"     Truck Weight:  "+RealToString(g_rInbound_Axles[1],6,0)+" lb");
+--    if g_iAxle_Count=2 then
+--        WriteLn(3,"                           Pup Weight:  "+RealToString(g_rInbound_Axles[2],6,0)+" lb");
+--    else
+--        WriteLn(3,"                           Pup Weight:   No Pup");
+--    end if;    
+    --WriteLn(3,"                         Total Weight:  "+RealToString(g_rInbound,6,0)+" lb");
+    WriteLn(3,Chr$(27)+"e1");
+    Write(3,Chr$(27)+"q");
+        
+    return;
+    
+end;
+
+procedure PreLoad_Database;
+--Declaration Section
+index   : integer;
+AxleDb : AxleDatabase;
+
+begin
+    
+    if g_iInboundTotal = 1 then
+    
+        for index:=1 to 898
+        loop
+        
+            AxleDb.TruckID:=IntegerToString(index,0);
+            AxleDb.Inbound:=45000;
+            AxleDb.Axles:=3;
+            AxleDb.DateIn:=SystemTime;
+            AxleDb.Add;
+            
+        end loop;
+        
+    end if;
+    
+    return;
+    
+end;
+
+procedure Inbound_Routine;
+--Declaration Section
+AxleDb : AxleDatabase;
+
+
+begin
+        
+        AxleDb.TruckID:=g_sTruckID;
+        AxleDb.inbound:=g_rInbound;
+        AxleDb.Axles:=g_iAxle_Count;
+        AxleDb.DateIn:=SystemTime;
+        
+        AxleDb.Add;
+        
+        -- Print Inbound Ticket Here
+        SetTimer(1,200);
+        SetTimerMode(1,TimerOneShot);
+        StartTimer(1);
+        g_sDate:=Date$(SystemTime);
+        g_sTime:=Time$(SystemTime);
+        Print_Inbound_Ticket;
+        g_iStatus:=8;
+        UpdateDisplay;    
+    return;
+
+end;
+
+
+procedure Print_Outbound_Ticket;
+
+--Declaration Section
+sOutboundTime    : string;
+sOutboundDate    : string;
+sOutput : string;
+Index   : integer;
+Ticket  : integer;
+
+begin
+    
+    Ticket:=GetConsecNum;
+    SetConsecNum(Ticket+1);
+    for index:=1 to 8
+    loop
+        WriteLn(3,"");
+    end loop;
+    WriteLn(3,"Ticket #: "+IntegerToString(Ticket,0));
+    WriteLn(3,""); 
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"");
+    WriteLn(3,"     Weigh-Out:");
+    WriteLn(3,"     "+g_sTime+"  "+g_sDate);
+    WriteLn(3,"     Truck Weight:  "+RealToString(g_rOutbound_Axles[1],5,0)+" lb");
+--    if g_rOutbound_Axles[2]>0 then
+--        writeln(3,"                           Pup Weight:  "+RealToString(g_rOutbound_Axles[2],5,0)+" lb");
+--    else
+--        writeln(3,"                           Pup Weight:   No Pup");
+--    end if;
+    WriteLn(3,"");
+    if g_rInbound >= g_rOutbound then
+
+        g_rNet:=g_rInbound - g_rOutbound;
+        WriteLn(3,"     "+RealToString(g_rInbound,6,0)+" lb    Gross");
+        WriteLn(3,"     "+RealToString(g_rOutbound,6,0)+" lb    Tare");
+        WriteLn(3,"     "+RealToString(g_rNet,6,0)+" lb    Net");
+   
+    else
+
+        g_rNet:=g_rOutbound - g_rInbound;
+        WriteLn(3,"     "+RealToString(g_rOutbound,6,0)+" lb    Gross");
+        WriteLn(3,"     "+RealToString(g_rInbound,6,0)+" lb    Tare");
+        WriteLn(3,"     "+RealToString(g_rNet,6,0)+" lb    Net");
+        
+    end if;
+    WriteLn(3,"");
+    WriteLn(3,"    "+RealToString(g_rNet/2000,4,2)+" TONS");
+    WriteLn(3,Chr$(27)+"e1");
+    Write(3,Chr$(27)+"q");
+    
+    return;
+    
+end;
+
+procedure Outbound_Routine;
+--Declaration Section
+AxleDb : AxleDatabase;
+rGross : real;
+
+
+begin
+    
+    if g_iStatus = 15 then
+    
+        if GetGross(scale1,Primary,rGross)<>SysOk then
+        
+            SetLabelText(lbl20s1,"Error obtaining scale weight.");
+            g_iStatus:=11;
+           
+        else
+            
+            g_rOutbound:=rGross;
+            WriteLn(3," ");
+            WriteLn(3," ");
+            WriteLn(3,"       "+g_sTime+" "+g_sDate);
+            WriteLn(3," ");
+            WriteLn(3,"       Number of Boxes: "+IntegerToString(g_iAxle_Count,2));
+            WriteLn(3," ");
+            g_rNet:=g_rOutbound - g_rInbound;
+            WriteLn(3,"       "+RealToString(g_rOutbound,5,0)+" lb  Gross");
+            WriteLn(3,"       "+RealToString(g_rInbound,5,0)+" lb  Tare");
+            WriteLn(3,"       "+RealToString(g_rNet,5,0)+" lb  Net");
+        
+        end if;
+        
+    else
+        
+        AxleDB.TruckID:=g_sTruckID;
+        
+        g_iCurrent_Axle:=g_iCurrent_Axle+1;
+          
+        if GetGross(scale1,Primary,rGross)<>SysOk then
+            
+            SetLabelText(lbl20s1,"Error obtaining scale weight.");
+            g_iStatus:=11;
+           
+        else
+            
+            g_rOutbound:=rGross + g_rOutbound;
+            g_rOutbound_Axles[g_iCurrent_Axle]:=rGross;
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1); 
+            
+            if g_iCurrent_Axle < g_iAxle_Count then   -- If Current axle isn't the last one.
+            
+                g_iStatus:=4;                   -- Record Weight and ask for another axle
+            
+            else
+                
+                g_sDate:=Date$(SystemTime);
+                g_sTime:=Time$(SystemTime);
+                g_iStatus:=12;          -- Status 12 = Record Weight Msg 
+                Print_Outbound_Ticket;  -- Print outbound ticket
+            
+            end if;
+            
+        end if;
+
+    end if;
+    UpdateDisplay;        
+    return;
+
+end;
+
+    
+
+  
+  -- End of functions and procedures.
+  ----------------------------------------------------------------------------
+
+
+  ----------------------------------------------------------------------------
+  -- Begin event handler definitions here.
+     
+handler Timer1Trip;
+
+begin
+    
+    if g_Level = 0 then
+    
+        if g_iStatus = 2 then
+        
+            g_iStatus:=6;
+            
+        elsif g_iStatus = 4 then
+        
+            g_iStatus:=5;
+        
+        elsif g_iStatus = 8 then
+        
+            g_iStatus:=6;
+            
+        elsif g_iStatus = 9 then
+    
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            g_iStatus:=7;
+            
+        elsif g_iStatus = 12 then
+            
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            g_iStatus:=9; 
+        
+        elsif g_iStatus = 16 then
+        
+            g_iStatus:=17;
+            PromptUser("# of Boxes:");
+            
+        elsif g_iStatus = 20 then
+        
+            g_iStatus:=0;
+                   
+        end if;
+    
+    elsif g_Level = 1 then
+    
+        if g_iStatus = 1 or g_iStatus = 2 then
+        
+            g_iStatus:=0;
+            
+        elsif g_iStatus = 10 or g_iStatus = 11 then
+        
+            g_iStatus:=0;
+            g_Level:=0;
+        
+        end if;    
+           
+    end if;
+    
+    UpdateDisplay;
+    
+    return;
+    
+end;
+
+
+handler Timer2Trip;
+
+begin
+
+    --UpdateDisplay;
+    
+    return;
+    
+end;
+
+handler NavUpKeyPressed;
+-- Declaration Section
+
+begin
+    
+    if g_iCurrentSelection > 2 and g_iCurrentSelection > g_iScreenPosition then
+    
+        g_iCurrentSelection:= g_iCurrentSelection - 1;
+        UpdateDisplay;
+        
+    end if;
+    
+    return;
+    
+end;
+
+handler NavDownKeyPressed;
+-- Declaration Section
+
+begin
+    
+    if g_iCurrentSelection < g_iInboundTotal and g_iCurrentSelection < g_iScreenPosition+6 then
+    
+        g_iCurrentSelection:= g_iCurrentSelection + 1;
+        UpdateDisplay;
+        
+    end if;
+    
+    return;
+    
+end;
+
+handler User1KeyPressed;
+-- Declaration Section
+Index   : integer;
+Total   : integer;
+ScaleInMotion   : integer;
+AxleDb : AxleDatabase;
+rGross : real;
+sOutput : string;
+
+begin 
+                               
+    if g_Level = 0 then        -- If at Main Menu
+        
+        if g_iStatus=0 then
+            
+            InMotion(1,ScaleinMotion);
+            
+            if ScaleInMotion = 0 then
+                
+                InitializeVariables;
+                
+                if Check_Total < 901 then
+                     
+                    g_iStatus:=14;
+                    PromptUser("Enter Truck ID#:");
+                    
+                elsif Check_Total > 900 and Check_Total < 1000 then
+                
+                    g_iStatus:=13;
+                    PromptUser("Enter Truck ID#:");
+                    
+                elsif Check_Total = 1000 then
+                    
+                    SetLabelText(lbl20s1,"Database full - Please remove some tickets");
+                    g_iStatus:=10;      -- Sets an error code so user must press Exit to acknowledge the error
+                    
+                end if;
+            
+            else
+            
+                g_iStatus:=20;
+                SetTimer(1,200);
+                SetTimerMode(1,TimerOneShot);
+                StartTimer(1);
+                
+            end if;
+            
+        elsif g_iStatus=2 then
+        
+            g_iStatus:=3;
+       
+        elsif g_iStatus=3 and g_iAxle_Count<2 then           -- Weigh Inbound Truck Axle
+            
+            if GetGross(scale1,Primary,rGross)=SysOk then
+                    
+                g_rInbound:=rGross + g_rInbound;
+                g_iAxle_Count:=g_iAxle_Count+1;
+                g_rInbound_Axles[g_iAxle_Count]:=rGross;
+                g_iStatus:=2;
+                if g_iAxle_Count = 2 then
+                    Inbound_Routine;
+                end if;
+                
+            else                -- if scale error return
+            
+                SetLabelText(lbl20s1,"Error obtaining scale weight.");
+                g_iStatus:=11;
+               
+            end if; 
+        
+        elsif g_iStatus = 4 then
+            
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            
+        elsif g_iStatus=5 then
+            
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            Outbound_Routine;
+            
+        elsif g_iStatus=6 then
+            
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            Print_Inbound_Ticket;
+            g_iStatus:=8;
+        
+        elsif g_iStatus=7 then
+            
+            SetTimer(1,200);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            g_sDate:=Date$(SystemTime);
+            g_sTime:=Time$(SystemTime);
+            Print_Outbound_Ticket;
+            g_iStatus:=9;
+        
+        elsif g_iStatus=10 then
+        
+            g_iStatus:=0;
+            
+        elsif g_iStatus=11 then
+        
+            g_iStatus:=0;
+        
+        elsif g_iStatus=15 then
+        
+            Outbound_Routine;
+            g_iStatus:=0;
+                                       
+        end if;
+     
+    elsif g_Level = 1 then  -- Setup Menu - Select Tickets is Pressed.
+                            -- Status 0 Load Tickets
+                            -- Status 1 Print Tickets
+                            -- Status 2 Delete Tickets
+        if g_iStatus = 0 then
+            
+            g_Level:=2;    -- Set for Select Menu
+            
+        elsif g_iStatus = 1 then     -- Print All Tickets
+            
+            g_iStatus:=10;
+            SetLabelText(lbl19s1,"Printing All Tickets");
+            SetLabelText(lbl20s1,"");
+            SetSoftkeyText(1,"");
+            SetSoftkeyText(2,"");
+            SetSoftkeyText(3,"");
+            SetSoftkeyText(4,"");
+            SetSoftkeyText(5,"");
+            SetTimer(1,400);
+            SetTimerMode(1,TimerOneShot);
+            StartTimer(1);
+            
+            WriteLn(3,"Truck  Weight  Axles  Time Date In");
+            WriteLn(3,"-----  ------  -----  ------------");
+            for index:=2 to g_iInboundTotal  -- Print All Records
+            loop
+                
+                sOutput:=g_sTruckTicket[index]+"   ";   
+                sOutput:=sOutput+RealToString(g_rWeightTicket[index],5,0)+"    ";
+                sOutput:=sOutput+IntegerToString(g_iInbound_Axles[index],2)+"    ";
+                sOutput:=sOutput+g_sDateTicket[index];
+                WriteLn(3,sOutput);
+                
+            end loop;
+            
+        elsif g_iStatus = 2 then      -- Delete All Tickets
+        
+            if AxleDb.Clear=SysOk then      -- Delete All Inbound Tickets from DB
+                
+                g_iStatus:=11;
+                UpdateDisplay;
+                SetTimer(1,400);
+                SetTimerMode(1,TimerOneShot);
+                StartTimer(1);
+                for index:=1 to g_iInboundTotal
+                loop
+                
+                    g_sTruckTicket[g_iInboundTotal]:="";  
+                    g_rWeightTicket[g_iInboundTotal]:=0;
+                    g_iInbound_Axles[g_iInboundTotal]:=0;
+                    g_sDateTicket[g_iInboundTotal]:="";
+                    
+                end loop;
+                
+                g_iInboundTotal:=0;
+                g_iCurrentSelection:=0;
+                InitializeDatabase;
+                Load_Inbound;
+            
+            else
+            
+                g_iStatus:=11;
+                g_Level:=0;
+                SetLabelText(lbl20s1,"Error Clearing the DB.");
+                
+            end if;
+        
+        end if;
+            
+    elsif g_Level = 2 then  -- Select Menu
+        
+        if g_iInboundTotal > 1 then
+            g_sTime:=Left$(g_sDateTicket[g_iCurrentSelection],7);
+            g_sDate:=Right$(g_sDateTicket[g_iCurrentSelection],10);
+            g_sTruckID:=g_sTruckTicket[g_iCurrentSelection];
+            g_rInbound:=g_rWeightTicket[g_iCurrentSelection];
+            Print_Inbound_Ticket;  
+        end if;    
+        
+    end if;
+    UpdateDisplay;
+    return;
+    
+end;
+
+handler User2KeyPressed;
+-- Declaration Section
+AxleDb : AxleDatabase;
+index  : integer;
+ScaleInMotion   : integer;
+rGross : real;
+sInboundTime    : string;
+sInboundDate    : string;
+sOutput : string;
+
+
+begin
+    
+    if g_Level = 0 then  -- If Main Menu check current status
+            
+        if g_iStatus = 0 then  -- If Status is Outbound with no truck then Start Process
+            
+            InMotion(1,ScaleinMotion);
+            
+            if ScaleInMotion = 0 then
+                InitializeVariables;
+                g_iStatus:=1;
+                PromptUser("Enter Truck ID#:");
+            else
+                g_iStatus:=20;
+                SetTimer(1,200);
+                SetTimerMode(1,TimerOneShot);
+                StartTimer(1);
+            end if;
+            
+        elsif g_iStatus = 2 then  -- Inbound Axles Weighing is complete.  Write the record
+        
+            Inbound_Routine;
+            
+        elsif g_iStatus = 6 then
+        
+            g_iStatus:=0;
+            
+        elsif g_iStatus = 7 then
+            
+            Remove_Inbound;
+            g_iStatus:=0;
+            
+        end if;
+    
+    elsif g_Level = 1 then  -- In Setup Menu
+    
+        if g_iStatus = 0 then   -- If user Selects to Print All 
+        
+            g_iStatus:=1;       -- Setup Question to ask Are You Sure?
+            
+        elsif g_iStatus = 1 or g_iStatus = 2 then
+        
+            g_iStatus:=0;       -- If user selects No to Print or Delete then return to root menu
+            
+        end if;     
+       
+    elsif g_Level = 2 then  -- User Pressed Delete Key for Ticket List
+        
+        if g_iInboundTotal > 1 then
+            
+            Delete_Ticket(g_sTruckTicket[g_iCurrentSelection]);
+            Load_Inbound;  -- Load Tickets from DB into Array
+            
+        end if;
+                
+    end if;
+    UpdateDisplay;
+    return;
+    
+end;
+
+
+handler User3KeyPressed;
+-- Declaration Section
+AxleDb : AxleDatabase;
+
+begin
+    
+    if g_Level = 0 and g_iStatus=7 then
+    
+        g_iStatus:=0;
+    
+    elsif g_Level = 1 then     -- Setup Menu
+    
+        g_iStatus:=2;   
+        
+    elsif g_Level =2 then
+        
+        if g_iInboundTotal > 1 then
+            if g_iScreenPosition-7 > 1 then -- If paging up places user above first record.
+                
+                g_iScreenPosition:= g_iScreenPosition-7;
+                g_iCurrentSelection:=g_iScreenPosition;
+                
+            else
+                                            -- Otherwise Place user on the first record.
+                g_iScreenPosition:=2;
+                g_iCurrentSelection:=2;
+    
+            end if;
+        end if;
+        
+    end if;
+    UpdateDisplay;
+    return;
+    
+end;
+
+handler User4KeyPressed;
+-- Declaration Section
+
+begin
+    
+    if g_Level = 0 then -- hidden key in main menu
+    
+        -- PreLoad_Database;     * unremark if you need to fill the database for a test.
+        KeyPress(TimeDateKey);
+        
+    elsif g_Level = 1 then     -- Setup Menu
+    
+        KeyPress(TimeDateKey);   -- Enter Date
+        g_iStatus:=0;
+    
+    elsif g_Level =2 then
+        
+        if g_iInboundTotal > 1 then
+            if g_iInboundTotal >= g_iScreenPosition+7 then
+               -- If the record total is at least 8 greater then page down.
+                
+                g_iScreenPosition:= g_iScreenPosition+7;
+                g_iCurrentSelection:=g_iScreenPosition;
+    
+            end if;
+        end if;
+        
+    end if;
+    UpdateDisplay;
+    return;
+    
+end;
+
+handler User5KeyPressed;
+-- Declaration Section
+
+begin
+    
+    if g_Level = 0 then     -- Main Menu
+        
+        Load_Inbound;
+        g_Level:=2;         -- Set for Setup Menu
+        g_iStatus:=0;
+        
+    elsif g_Level < 4  then  -- If in Setup, Print, or Delete Menu
+    
+        g_Level:=0;          -- Set for Main Menu
+        g_iStatus:=0;
+           
+    end if;
+    UpdateDisplay;
+    return;
+    
+end;
+
+handler Userentry;
+--Declaration Section
+UserString :string; 
+UserInt    :integer;
+AxleDB : AxleDatabase;
+
+begin
+    
+    UserString := GetEntry;
+    ClosePrompt;
+    if g_Level=0 then
+        
+        UserInt:=StringToInteger(UserString);
+        if EventKey = EnterKey   then
+            
+            DisplayVersion;
+            if g_Level = 0 then       -- If at Main Menu
+            
+                if UserString <> "" then   -- If Truck ID is valid 
+                    
+                    g_sTruckID:=UCase$(UserString);
+                    AxleDb.TruckID:=g_sTruckID;    -- Load the truck id into the database field to search
+                    
+                    if g_iStatus = 13 or g_iStatus = 14 then   -- If Status is inbound 
+                    
+                        if AxleDb.FindFirst(1)=SysOk then -- Search database field 1 for value in AxleDb.TruckID
+                                                          -- If found display message and exit.
+                            SetLabelText(lbl20s1,"Truck Already Exists");
+                            g_iStatus:=10;
+                            g_sTruckID:="";
+                            
+                        else                              -- If no truck exists then start weight process.
+                        
+                            GetGross(scale1,Primary,g_rInbound);
+                            g_iAxle_Count:=1;
+                            g_rInbound_Axles[g_iAxle_Count]:=g_rInbound;
+                            g_rOutbound:=0;
+                            g_rNet:=0;
+                            g_iStatus:=2;                 -- Set Status = Weigh in progress
+                            Inbound_Routine;
+                            
+                        end if;    
+                    
+                    elsif g_iStatus = 1 then  -- If Status is outbound
+                        
+                        if AxleDB.FindFirst(1) = SysOk then  -- If ID is found
+                            
+                            g_rInbound:=AxleDb.inbound;
+                            g_sDate:=Date$(AxleDb.Datein);
+                            g_sTime:=Time$(AxleDb.Datein);
+                            g_iAxle_Count:=AxleDb.Axles;
+                            g_iCurrent_Axle:=0;
+                            g_rOutbound:=0;
+                            Outbound_Routine;
+                                                             -- if ID is not found
+                        else    
+                            
+                            SetLabelText(lbl20s1,"Truck ID Not Found.");
+                            g_sTruckID:="";
+                            g_iStatus:=10;
+                            
+                        end if;
+                    
+                    elsif g_iStatus = 16 then  -- Box Weighing
+                    
+                        g_rInbound:=UserInt;
+                        g_sDate:=Date$(SystemTime);
+                        g_sTime:=Time$(SystemTime);
+                        SetTimer(1,200);
+                        SetTimerMode(1,TimerOneShot);
+                        StartTimer(1);
+                        
+                    elsif g_iStatus = 17 then
+                        
+                        g_iAxle_Count:=UserInt;
+                        g_iStatus:=15;
+                        
+                    end if;
+                
+                else   
+                
+                    SetLabelText(lbl20s1,"Invalid Truck ID");
+                    g_iStatus:=10;
+                
+                end if;
+                
+             end if;
+        
+        else
+        
+            g_iStatus:=0;
+              
+        end if;
+    
+    end if;
+   UpdateDisplay; 
+   return;
+    
+end;
+
+
+
+       
+  -- End of event handlers.
+  ----------------------------------------------------------------------------   
+
+
+------------------------------------------------------------------------------
+-- This chunk of code is the system startup event handler.
+
+begin
+  
+  
+  --SetTimer(2,50);
+  --SetTimerMode(2,TimerContinuous );
+  --StartTimer(2);   
+  -- Initialize all global variables here. 
+  
+  InitializeDatabase;
+  InitializeVariables;   
+  
+  -- Increment the build number to match the current date.   
+  g_Build := "03.18.15";
+     
+     
+  -- Display the version number to the display.
+  DisplayVersion;
+  UpdateDisplay;   
+   
+
+end Truck_Scale; 
+-- This name must match the name following "program" keyword at 
+-- the beginning of the program.
+

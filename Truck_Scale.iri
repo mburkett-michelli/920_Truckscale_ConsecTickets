@@ -1,0 +1,118 @@
+-------------------------------------------------
+-- Used with iRev Configuration File
+-- D:\TOTAL SCALE SERVICE\Customers - Documents\Cargill_Rupert\920iTruckscale\Truck_Scale.920
+-------------------------------------------------
+
+
+-- Scale Aliases
+Scale1   : constant integer := 1;
+
+-- Setpoint Aliases
+
+-- Widget Aliases
+Lbl1S1   : constant integer := 2;
+Lbl5S1   : constant integer := 3;
+Lbl6S1   : constant integer := 4;
+Lbl7S1   : constant integer := 5;
+Lbl8S1   : constant integer := 6;
+Lbl12S1  : constant integer := 7;
+Lbl16S1  : constant integer := 8;
+Lbl17S1  : constant integer := 9;
+Lbl19S1  : constant integer := 10;
+Lbl20S1  : constant integer := 11;
+Lbl11S1  : constant integer := 12;
+Lbl13S1  : constant integer := 13;
+Lbl1S2   : constant integer := 14;
+Lbl2S2   : constant integer := 15;
+Lbl3S2   : constant integer := 16;
+Lbl4S2   : constant integer := 17;
+Lbl5S2   : constant integer := 18;
+Lbl6S2   : constant integer := 19;
+Lbl7S2   : constant integer := 20;
+Lbl8S2   : constant integer := 21;
+Lbl10S2  : constant integer := 22;
+Lbl11S2  : constant integer := 23;
+Lbl12S2  : constant integer := 24;
+Lbl13S2  : constant integer := 25;
+Lbl14S2  : constant integer := 26;
+Lbl15S2  : constant integer := 27;
+Lbl16S2  : constant integer := 28;
+Lbl18S2  : constant integer := 29;
+Lbl19S2  : constant integer := 30;
+Lbl20S2  : constant integer := 31;
+Lbl21S2  : constant integer := 32;
+Lbl22S2  : constant integer := 33;
+Lbl23S2  : constant integer := 34;
+Lbl24S2  : constant integer := 35;
+Lbl25S2  : constant integer := 36;
+Lbl26S2  : constant integer := 37;
+Lbl28S2  : constant integer := 38;
+
+-- Serial Port Aliases
+Port1    : constant integer := 1;
+Port2    : constant integer := 2;
+Port3    : constant integer := 3;
+Port4    : constant integer := 4;
+
+-- Analog Output Card Aliases
+
+-- Digital I/O Aliases
+DIOCRD0  : constant integer := 0;
+DIO0_1   : constant integer := 1;
+DIO0_2   : constant integer := 2;
+DIO0_3   : constant integer := 3;
+DIO0_4   : constant integer := 4;
+DIO0_5   : constant integer := 5;
+DIO0_6   : constant integer := 6;
+DIO0_7   : constant integer := 7;
+DIO0_8   : constant integer := 8;
+DIO0_9   : constant integer := 9;
+DIO0_10  : constant integer := 10;
+DIO0_11  : constant integer := 11;
+DIO0_12  : constant integer := 12;
+DIO0_13  : constant integer := 13;
+DIO0_14  : constant integer := 14;
+DIO0_15  : constant integer := 15;
+DIO0_16  : constant integer := 16;
+DIO0_17  : constant integer := 17;
+DIO0_18  : constant integer := 18;
+DIO0_19  : constant integer := 19;
+DIO0_20  : constant integer := 20;
+DIO0_21  : constant integer := 21;
+DIO0_22  : constant integer := 22;
+DIO0_23  : constant integer := 23;
+DIO0_24  : constant integer := 24;
+
+-- Database Type Definitions and Field Aliases
+type TruckDatabase is Database ("Truck")
+	ID       : string;
+	Pri_Wgt  : real;
+	Sec_Wgt  : real;
+	Ter_Wgt  : real;
+	TimeDate : datetime;
+	Scale    : integer;
+	Keyed    : integer;
+end database;
+
+Truck_ID          : constant integer := 1;
+Truck_Pri_Wgt     : constant integer := 2;
+Truck_Sec_Wgt     : constant integer := 3;
+Truck_Ter_Wgt     : constant integer := 4;
+Truck_TimeDate    : constant integer := 5;
+Truck_Scale       : constant integer := 6;
+Truck_Keyed       : constant integer := 7;
+
+type AxleDatabase is Database ("Axle")
+	TruckID  : string;
+	Inbound  : real;
+	Axles    : integer;
+	DateIn   : datetime;
+end database;
+
+Axle_TruckID      : constant integer := 1;
+Axle_Inbound      : constant integer := 2;
+Axle_Axles        : constant integer := 3;
+Axle_DateIn       : constant integer := 4;
+
+
+

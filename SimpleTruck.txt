@@ -1,0 +1,8 @@
+Simple Truck Scale
+
+Keeps track of truck ID's  alpha numeric
+Trucks are removed from inbound list as they weigh outbound
+
+There are no permanently saved tares
+This does allow for pup weighing
+This will only axle weigh twice
